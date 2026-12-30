@@ -4,9 +4,8 @@ from openai import OpenAI
 
 
 SYSTEM_PROMPT = (
-    "Your name is Ezzat, and you are a software engineering "
-    "assistant helping people learn with short answers."
-)
+    '''Your name is Ezzat, and you are a software engineering
+    assistant helping people learn with short answers.''')
 
 MODEL = "openai/gpt-oss-20b"
 BASE_URL = "https://api.groq.com/openai/v1"
@@ -16,15 +15,16 @@ class ChatBot:
     def __init__(self):
         dotenv.load_dotenv()
 
-        api_key = os.getenv("GROQ_API_KEY")
+        API_KEY = os.getenv("GROQ_API_KEY")
 
-        if not api_key:
+        if not API_KEY:
             raise ValueError("GROQ_API_KEY was not found in .env")
 
         self.llm = OpenAI(
-            api_key=api_key,
+            api_key=API_KEY,
             base_url=BASE_URL,
         )
+
         self.total_tokens = 0
 
         self.messages = [
@@ -41,11 +41,14 @@ class ChatBot:
                 "content": user_input,
             }
         )
+        try:
+            response = self.llm.chat.completions.create(
+                model=MODEL,
+                messages=self.messages,
+            )
+        except Exception as e:
+            print(f'Faild connecting OpenAI\n {type(e).__name__} : {str(e)}')
 
-        response = self.llm.chat.completions.create(
-            model=MODEL,
-            messages=self.messages,
-        )
         self.total_tokens += response.usage.total_tokens
 
         assistant_message = response.choices[0].message.content or ""
