@@ -1,7 +1,8 @@
 import os
 import dotenv
 from openai import OpenAI
-
+import tiktoken
+# from transformers import Autotokenizer
 
 SYSTEM_PROMPT = """Your name is Ezzat, and you are a software engineering
     assistant helping people learn with short answers."""
@@ -38,7 +39,7 @@ class ChatBot:
             }
         ]
 
-    def send_message(self, user_input: str) -> str:
+    def bot(self, user_input: str) -> str:
         self.messages.append(
             {
                 "role": "user",
@@ -47,33 +48,42 @@ class ChatBot:
         )
         try:
             response = self.llm.chat.completions.create(
-                model=MODEL,
-                messages=self.messages,
+                model=MODEL, messages=self.messages, stream=True
             )
         except Exception as e:
             print(f"Error: {e}")
 
-        self.total_tokens += response.usage.total_tokens
-        self.input_tokens += response.usage.prompt_tokens
-        self.output_tokens += response.usage.completion_tokens
+        response_text = ""
+        for chunk in response:
+            if chunk.choices:
+                delta = chunk.choices[0].delta.content
 
-        assistant_message = response.choices[0].message.content or ""
+                if delta:
+                    response_text += delta
+                    print(delta, end="", flush=True)
+
+            if chunk.usage:
+                self.total_tokens += chunk.usage.total_tokens
+                self.input_tokens += chunk.usage.prompt_tokens
+                self.output_tokens += chunk.usage.completion_tokens
+        print()
+        # before using stream
+        # response_text = response.choices[0].message.content or ""
 
         self.messages.append(
             {
                 "role": "assistant",
-                "content": assistant_message,
+                "content": response_text,
             }
         )
-
-        return assistant_message
 
     def chat(self):
         print("ChatBot started!")
 
         while True:
             user_input = input("Ask anything! (Type 'q' to quit): ").strip()
-
+            # encoding=Autotokenizer.from_pretrained(MODEL)
+            encoding = tiktoken.get_encoding("cl100k_base")
             if user_input.lower() == "q":
                 print("Goodbye sir!")
                 break
@@ -81,9 +91,17 @@ class ChatBot:
             if not user_input:
                 continue
 
+            count_tokens = len(encoding.encode(user_input))
+
+            if count_tokens > 10:
+                print("You'r prompt exceeded the limit tokens. Try shorter one")
+                continue
+            if self.total_tokens > 200:
+                print("Sorry,You exceedes the limit tokens for this chat")
+                break
+
             try:
-                response = self.send_message(user_input)
-                print(response)
+                self.bot(user_input)
 
             except Exception as e:
                 print(f"Error: {e}")
@@ -91,9 +109,9 @@ class ChatBot:
     def report(self):
         for msg in self.messages:
             print(msg)
-        print(self.total_tokens)
+        print(f"total tokens:  {self.total_tokens}")
         print(
-            f"total cost : ${
+            f"total cost: ${
                 (
                     self.input_tokens * INPUT_TOKENS_COST
                     + self.output_tokens * OUTPUT_TOKENS_COST
@@ -106,7 +124,7 @@ class ChatBot:
 def main():
     chatbot = ChatBot()
     chatbot.chat()
-    print(chatbot.report())
+    chatbot.report()
 
 
 if __name__ == "__main__":
