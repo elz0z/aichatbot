@@ -46,7 +46,7 @@ class ChatBot:
 
         system_messages = [m for m in self.messages if m["role"] == "system"]
         other_messages = [m for m in self.messages if m["role"] != "system"]
-        trim_messages = other_messages[-4:]
+        trim_messages = other_messages[-max_number:]
         self.messages = [*system_messages, *trim_messages]
 
     def bot(self, user_input: str) -> str:
