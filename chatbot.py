@@ -18,9 +18,8 @@ OUTPUT_TOKENS_COST = 0.09
 class ChatBot:
     def __init__(self):
         dotenv.load_dotenv()
-
         API_KEY = os.getenv("GROQ_API_KEY")
-
+        self.encoding = tiktoken.get_encoding("cl100k_base")
         if not API_KEY:
             raise ValueError("GROQ_API_KEY was not found in .env")
 
@@ -46,8 +45,8 @@ class ChatBot:
 
         system_messages = [m for m in self.messages if m["role"] == "system"]
         other_messages = [m for m in self.messages if m["role"] != "system"]
-        trim_messages = other_messages[-max_number:]
-        self.messages = [*system_messages, *trim_messages]
+        trimed_messages = other_messages[-max_number:]
+        self.messages = [*system_messages, *trimed_messages]
 
     def bot(self, user_input: str) -> str:
         self.messages.append(
@@ -62,25 +61,32 @@ class ChatBot:
             )
         except Exception as e:
             print(f"Error: {e}")
+            self.messages.pop()
+            return ""
 
         response_text = ""
-        for chunk in response:
-            if chunk.choices:
-                delta = chunk.choices[0].delta.content
+        try:
+            for chunk in response:
+                if chunk.choices:
+                    delta = chunk.choices[0].delta.content
 
-                if delta:
-                    response_text += delta
-                    print(delta, end="", flush=True)
-                    # to test streaming
-                    # time.sleep(.06)
-            # on stream this information comes in the last chunk
-            if chunk.usage:
-                self.total_tokens += chunk.usage.total_tokens
-                self.input_tokens += chunk.usage.prompt_tokens
-                self.output_tokens += chunk.usage.completion_tokens
+                    if delta:
+                        response_text += delta
+                        print(delta, end="", flush=True)
+                if chunk.usage:
+                    self.total_tokens += chunk.usage.total_tokens
+                    self.input_tokens += chunk.usage.prompt_tokens
+                    self.output_tokens += chunk.usage.completion_tokens
+        except Exception as e:
+            print(f"\nStream error: {e}")
+            self.messages.pop()
+            return ""
+
         print()
-        # before using stream
-        # response_text = response.choices[0].message.content or ""
+
+        if not response_text:
+            self.messages.pop()
+            return ""
 
         self.messages.append(
             {
@@ -89,6 +95,7 @@ class ChatBot:
             }
         )
         self.trim_messages()
+        return response_text
 
     def chat(self):
         print("ChatBot started!")
@@ -96,7 +103,7 @@ class ChatBot:
         while True:
             user_input = input("Ask anything! (Type 'q' to quit): ").strip()
             # encoding=Autotokenizer.from_pretrained(MODEL)
-            encoding = tiktoken.get_encoding("cl100k_base")
+
             if user_input.lower() == "q":
                 print("Goodbye sir!")
                 break
@@ -104,7 +111,7 @@ class ChatBot:
             if not user_input:
                 continue
 
-            count_tokens = len(encoding.encode(user_input))
+            count_tokens = len(self.encoding.encode(user_input))
 
             if count_tokens > 10:
                 print("You'r prompt exceeded the limit tokens. Try shorter one")
@@ -113,11 +120,7 @@ class ChatBot:
                 print("Sorry,You exceedes the limit tokens for this chat")
                 break
 
-            try:
-                self.bot(user_input)
-
-            except Exception as e:
-                print(f"Error: {e}")
+            self.bot(user_input)
 
     def report(self):
         for msg in self.messages:
@@ -126,10 +129,12 @@ class ChatBot:
         print(
             f"total cost: ${
                 (
-                    self.input_tokens * INPUT_TOKENS_COST
-                    + self.output_tokens * OUTPUT_TOKENS_COST
+                    (
+                        self.input_tokens * INPUT_TOKENS_COST
+                        + self.output_tokens * OUTPUT_TOKENS_COST
+                    )
+                    / 1_000_000
                 )
-                / 1_000_000
             }"
         )
 
