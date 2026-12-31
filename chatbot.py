@@ -32,7 +32,8 @@ class ChatBot:
         self.input_tokens = 0
         self.output_tokens = 0
 
-        self.messages = [
+        self.messages = []
+        self.system_messages = [
             {
                 "role": "system",
                 "content": SYSTEM_PROMPT,
@@ -43,10 +44,7 @@ class ChatBot:
         if len(self.messages) < max_number:
             return
 
-        system_messages = [m for m in self.messages if m["role"] == "system"]
-        other_messages = [m for m in self.messages if m["role"] != "system"]
-        trimed_messages = other_messages[-max_number:]
-        self.messages = [*system_messages, *trimed_messages]
+        self.messages = self.messages[-max_number:]
 
     def bot(self, user_input: str) -> str:
         self.messages.append(
@@ -57,7 +55,9 @@ class ChatBot:
         )
         try:
             response = self.llm.chat.completions.create(
-                model=MODEL, messages=self.messages, stream=True
+                model=MODEL,
+                messages=[*self.system_messages, *self.messages],
+                stream=True,
             )
         except Exception as e:
             print(f"Error: {e}")
@@ -123,6 +123,8 @@ class ChatBot:
             self.bot(user_input)
 
     def report(self):
+        for sys_msg in self.system_messages:
+            print(sys_msg)
         for msg in self.messages:
             print(msg)
         print(f"total tokens:  {self.total_tokens}")
