@@ -3,6 +3,7 @@ import dotenv
 from openai import OpenAI
 import tiktoken
 # from transformers import Autotokenizer
+# import time
 
 SYSTEM_PROMPT = """Your name is Ezzat, and you are a software engineering
     assistant helping people learn with short answers."""
@@ -39,6 +40,15 @@ class ChatBot:
             }
         ]
 
+    def trim_messages(self, max_number=4):
+        if len(self.messages) < max_number:
+            return
+
+        system_messages = [m for m in self.messages if m["role"] == "system"]
+        other_messages = [m for m in self.messages if m["role"] != "system"]
+        trim_messages = other_messages[-4:]
+        self.messages = [*system_messages, *trim_messages]
+
     def bot(self, user_input: str) -> str:
         self.messages.append(
             {
@@ -61,7 +71,9 @@ class ChatBot:
                 if delta:
                     response_text += delta
                     print(delta, end="", flush=True)
-
+                    # to test streaming
+                    # time.sleep(.06)
+            # on stream this information comes in the last chunk
             if chunk.usage:
                 self.total_tokens += chunk.usage.total_tokens
                 self.input_tokens += chunk.usage.prompt_tokens
@@ -76,6 +88,7 @@ class ChatBot:
                 "content": response_text,
             }
         )
+        self.trim_messages()
 
     def chat(self):
         print("ChatBot started!")
@@ -96,7 +109,7 @@ class ChatBot:
             if count_tokens > 10:
                 print("You'r prompt exceeded the limit tokens. Try shorter one")
                 continue
-            if self.total_tokens > 200:
+            if self.total_tokens > 20000:
                 print("Sorry,You exceedes the limit tokens for this chat")
                 break
 
