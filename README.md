@@ -43,7 +43,7 @@ The project uses the OpenAI Python SDK to communicate with a model through the G
 ## Configuration
 
 The project uses the following settings:
-
+Numbers in this project is just as examples.
 - **Model:** `openai/gpt-oss-20b`
 - **API Provider:** Groq
 - **Token Encoding:** `cl100k_base`
