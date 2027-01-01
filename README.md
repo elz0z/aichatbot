@@ -57,5 +57,5 @@ The project uses the following settings:
 ### 1. Clone the repository
 
 ```bash
-git clone <YOUR_REPOSITORY_URL>
-cd AI-Chatbot
+git clone https://github.com/elz0z/aichatbot
+cd aichatbot
