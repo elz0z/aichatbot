@@ -51,29 +51,25 @@ class ChatBot:
 
         try:
             if not self.summary_content:
-                response = self.llm.chat.completions.create(
-                    model=MODEL,
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": "Summarize the conversation briefly. Keep only core ideas and goals.",
-                        },
-                        *old_messages,
-                    ],
+                prompt = (
+                    "Summarize the conversation briefly in plain text. "
+                    "Keep key facts, entities, and user goals. No tools, no code, no markdown."
                 )
-
+                msgs = [{"role": "system", "content": prompt}, *old_messages]
             else:
-                summary_prompt = (
-                    "Update the conversation summary briefly. Keep only core ideas and goals.\n"
-                    f"previous summary: {self.summary_content}"
+                prompt = (
+                    "Update the conversation summary in plain text. "
+                    "Preserve earlier facts unless contradicted, and add new facts/goals. "
+                    "No tools, no code, no markdown.\n"
+                    f"Previous summary:\n{self.summary_content}"
                 )
-                response = self.llm.chat.completions.create(
-                    model=MODEL,
-                    messages=[
-                        {"role": "system", "content": summary_prompt},
-                        *old_messages,
-                    ],
-                )
+                msgs = [{"role": "system", "content": prompt}, *old_messages]
+
+            response = self.llm.chat.completions.create(
+                model=MODEL,
+                messages=msgs,
+                tool_choice="none",
+            )
 
             if response.usage:
                 self.total_tokens += response.usage.total_tokens
@@ -100,7 +96,9 @@ class ChatBot:
                 [
                     {
                         "role": "system",
-                        "content": f"conversation summary: {self.summary_content}",
+                        "content": (
+                            f"Background context (do not repeat unless asked): {self.summary_content}"
+                        ),
                     }
                 ]
                 if self.summary_content
