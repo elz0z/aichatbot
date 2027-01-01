@@ -39,12 +39,54 @@ class ChatBot:
                 "content": SYSTEM_PROMPT,
             }
         ]
+        self.summary_content = ""
 
-    def trim_messages(self, max_number=4):
-        if len(self.messages) < max_number:
+    def msg_summary(self, max_messages=5, keep_last=2):
+        if len(self.messages) < max_messages:
+            return
+        old_messages = self.messages[:-keep_last]
+
+        if not old_messages:
             return
 
-        self.messages = self.messages[-max_number:]
+        try:
+            if not self.summary_content:
+                response = self.llm.chat.completions.create(
+                    model=MODEL,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": "Summarize the conversation briefly. Keep only core ideas and goals.",
+                        },
+                        *old_messages,
+                    ],
+                )
+
+            else:
+                summary_prompt = (
+                    "Update the conversation summary briefly. Keep only core ideas and goals.\n"
+                    f"previous summary: {self.summary_content}"
+                )
+                response = self.llm.chat.completions.create(
+                    model=MODEL,
+                    messages=[
+                        {"role": "system", "content": summary_prompt},
+                        *old_messages,
+                    ],
+                )
+
+            if response.usage:
+                self.total_tokens += response.usage.total_tokens
+                self.input_tokens += response.usage.prompt_tokens
+                self.output_tokens += response.usage.completion_tokens
+
+            content = (response.choices[0].message.content or "").strip()
+            if not content:
+                return
+            self.summary_content = content
+            self.messages = self.messages[-keep_last:]
+        except Exception as e:
+            print(f"Summary error: {e}")
 
     def bot(self, user_input: str) -> str:
         self.messages.append(
@@ -54,11 +96,26 @@ class ChatBot:
             }
         )
         try:
+            summary_msg = (
+                [
+                    {
+                        "role": "system",
+                        "content": f"conversation summary: {self.summary_content}",
+                    }
+                ]
+                if self.summary_content
+                else []
+            )
             response = self.llm.chat.completions.create(
                 model=MODEL,
-                messages=[*self.system_messages, *self.messages],
+                messages=[
+                    *self.system_messages,
+                    *summary_msg,
+                    *self.messages,
+                ],
                 stream=True,
             )
+
         except Exception as e:
             print(f"Error: {e}")
             self.messages.pop()
@@ -94,7 +151,7 @@ class ChatBot:
                 "content": response_text,
             }
         )
-        self.trim_messages()
+        self.msg_summary()
         return response_text
 
     def chat(self):
@@ -139,6 +196,7 @@ class ChatBot:
                 )
             }"
         )
+        print(f"Summary : {self.summary_content}")
 
 
 def main():
