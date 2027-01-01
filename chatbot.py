@@ -41,48 +41,79 @@ class ChatBot:
         ]
         self.summary_content = ""
 
-    def msg_summary(self, max_messages=5, keep_last=2):
-        if len(self.messages) < max_messages:
-            return
-        old_messages = self.messages[:-keep_last]
-
-        if not old_messages:
+    def msg_summary(self, max_tokens=400, kept_msgs_tokens=100):
+        if not self.messages:
             return
 
-        try:
-            if not self.summary_content:
-                prompt = (
-                    "Summarize the conversation briefly in plain text. "
-                    "Keep key facts, entities, and user goals. No tools, no code, no markdown."
-                )
-                msgs = [{"role": "system", "content": prompt}, *old_messages]
-            else:
-                prompt = (
-                    "Update the conversation summary in plain text. "
-                    "Preserve earlier facts unless contradicted, and add new facts/goals. "
-                    "No tools, no code, no markdown.\n"
-                    f"Previous summary:\n{self.summary_content}"
-                )
-                msgs = [{"role": "system", "content": prompt}, *old_messages]
+        msgs_len = len(self.messages)
+        used = 0
+        split = msgs_len
+        full_text = ""
+        block = "\n".join(
+            f"{msg.get('role', '')}: {msg.get('content', '')}" for msg in self.messages
+        )
+        full_text = f"{full_text}\n{block}" if full_text else block
+        full_text = f"{full_text}\n{self.summary_content}"
 
-            response = self.llm.chat.completions.create(
-                model=MODEL,
-                messages=msgs,
-                tool_choice="none",
-            )
+        tokens = len(self.encoding.encode(full_text))
+        if tokens >= max_tokens:
+            for i in range(msgs_len - 1, -1, -1):
+                t = 0
+                try:
+                    t = len(
+                        self.encoding.encode(
+                            f"{self.messages[i].get('role', '')}: {self.messages[i].get('content', '')}"
+                        )
+                    )
+                except Exception as e:
+                    print("Error : ecoding tokens error")
 
-            if response.usage:
-                self.total_tokens += response.usage.total_tokens
-                self.input_tokens += response.usage.prompt_tokens
-                self.output_tokens += response.usage.completion_tokens
+                if used + t > kept_msgs_tokens and split < msgs_len:
+                    break
 
-            content = (response.choices[0].message.content or "").strip()
-            if not content:
+                split = i
+                used += t
+            old_messages, kept_messages = [
+                self.messages[:split],
+                self.messages[split:],
+            ]
+            if not old_messages:
                 return
-            self.summary_content = content
-            self.messages = self.messages[-keep_last:]
-        except Exception as e:
-            print(f"Summary error: {e}")
+            try:
+                if not self.summary_content:
+                    prompt = (
+                        "Summarize the conversation briefly in plain text. "
+                        "Keep key facts, entities, and user goals. No tools, no code, no markdown."
+                    )
+                    msgs = [{"role": "system", "content": prompt}, *old_messages]
+                else:
+                    prompt = (
+                        "Update the conversation summary in plain text. "
+                        "Preserve earlier facts unless contradicted, and add new facts/goals. "
+                        "No tools, no code, no markdown.\n"
+                        f"Previous summary:\n{self.summary_content}"
+                    )
+                    msgs = [{"role": "system", "content": prompt}, *old_messages]
+
+                response = self.llm.chat.completions.create(
+                    model=MODEL,
+                    messages=msgs,
+                    tool_choice="none",
+                )
+
+                if response.usage:
+                    self.total_tokens += response.usage.total_tokens
+                    self.input_tokens += response.usage.prompt_tokens
+                    self.output_tokens += response.usage.completion_tokens
+
+                content = (response.choices[0].message.content or "").strip()
+                if not content:
+                    return
+                self.summary_content = content
+                self.messages = [*kept_messages]
+                print("+++++++summary with tokens successed :" + content + "+++++")
+            except Exception as e:
+                print(f"Summary error: {e}")
 
     def bot(self, user_input: str) -> str:
         self.messages.append(
@@ -168,7 +199,7 @@ class ChatBot:
 
             count_tokens = len(self.encoding.encode(user_input))
 
-            if count_tokens > 10:
+            if count_tokens > 100:
                 print("You'r prompt exceeded the limit tokens. Try shorter one")
                 continue
             if self.total_tokens > 20000:
